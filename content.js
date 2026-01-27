@@ -308,6 +308,36 @@
         padding: 16px;
         max-height: 400px;
       }
+      .locate {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      .locate input {
+        flex: 1;
+        padding: 6px 8px;
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        font-size: 12px;
+      }
+      .locate button {
+        padding: 6px 10px;
+        border: none;
+        border-radius: 6px;
+        background: #1a73e8;
+        color: #fff;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .locate button:hover {
+        background: #1557b0;
+      }
+      .locate-tip {
+        font-size: 12px;
+        color: #999;
+        margin-bottom: 12px;
+      }
       .markdown {
         white-space: pre-wrap;
         word-break: break-word;
@@ -405,6 +435,11 @@
         </div>
       </div>
       <div class="content">
+        <div class="locate">
+          <input class="xpath-input" type="text" placeholder='XPath 例如: //*[@id="app"]/div[1]' />
+          <button class="xpath-btn">定位</button>
+        </div>
+        <div class="locate-tip">输入 XPath 后点击定位</div>
         <div class="markdown"></div>
         <div class="empty">Click an element to extract its styles</div>
       </div>
@@ -474,6 +509,19 @@
     const clearBtn = overlay.querySelector('.clear-btn');
     clearBtn.addEventListener('click', () => {
       clearSelection();
+    });
+
+    const xpathInput = overlay.querySelector('.xpath-input');
+    const xpathBtn = overlay.querySelector('.xpath-btn');
+    const locateTip = overlay.querySelector('.locate-tip');
+    xpathBtn.addEventListener('click', async () => {
+      const xpath = xpathInput.value.trim();
+      if (!xpath) {
+        locateTip.textContent = '请输入 XPath';
+        return;
+      }
+      const result = await locateByXPath(xpath);
+      locateTip.textContent = result.ok ? '已定位' : (result.error || '定位失败');
     });
 
     return shadowRoot;
@@ -598,6 +646,55 @@
     updateOverlay('');
   }
 
+  async function locateByXPath(xpath) {
+    let element = null;
+    try {
+      const result = document.evaluate(
+        xpath,
+        document,
+        null,
+        XPathResult.FIRST_ORDERED_NODE_TYPE,
+        null
+      );
+      element = result.singleNodeValue;
+    } catch (e) {
+      return { ok: false, error: 'XPath 无效' };
+    }
+
+    if (!element || element.nodeType !== Node.ELEMENT_NODE) {
+      return { ok: false, error: '未找到元素' };
+    }
+
+    if (!overlayContainer) {
+      createOverlay();
+    }
+
+    if (highlightedElement) {
+      highlightedElement.classList.remove('style-pick-highlight');
+      highlightedElement = null;
+    }
+
+    if (selectedElement) {
+      selectedElement.classList.remove('style-pick-selected');
+    }
+
+    selectedElement = element;
+    selectedElement.classList.add('style-pick-selected');
+
+    const parent = selectedElement.parentElement;
+    const selectedVueInfo = await getVueInfo(selectedElement);
+
+    let markdown = generateMarkdown(selectedElement, false, selectedVueInfo);
+
+    if (parent && parent !== document.body && parent !== document.documentElement) {
+      markdown += '---\n\n';
+      markdown += generateMarkdown(parent, true);
+    }
+
+    updateOverlay(markdown);
+    return { ok: true };
+  }
+
   // Mouse move handler for highlighting
   function handleMouseMove(e) {
     if (!isActive) return;
@@ -702,6 +799,8 @@
     } else if (message.action === 'setVueMode') {
       vueMode = message.vueMode === 'vue3' ? 'vue3' : 'vue2';
       sendResponse({ vueMode });
+    } else if (message.action === 'locateXpath') {
+      locateByXPath(message.xpath).then(sendResponse);
     } else if (message.action === 'getStatus') {
       sendResponse({ isActive });
     }
