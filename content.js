@@ -126,6 +126,16 @@
 
   // Extract computed CSS styles
   function extractStyles(element) {
+    const hadHighlight = element.classList.contains('style-pick-highlight');
+    const hadSelected = element.classList.contains('style-pick-selected');
+
+    if (hadHighlight) {
+      element.classList.remove('style-pick-highlight');
+    }
+    if (hadSelected) {
+      element.classList.remove('style-pick-selected');
+    }
+
     const computed = window.getComputedStyle(element);
     const styles = {};
 
@@ -147,6 +157,13 @@
       }
     }
 
+    if (hadHighlight) {
+      element.classList.add('style-pick-highlight');
+    }
+    if (hadSelected) {
+      element.classList.add('style-pick-selected');
+    }
+
     return styles;
   }
 
@@ -154,11 +171,27 @@
   function generateMarkdown(element, isParent = false) {
     const tagName = element.tagName.toLowerCase();
     const xpath = getXPath(element);
+    const removedPickClasses = [];
+    if (element.classList && element.classList.length > 0) {
+      for (const cls of Array.from(element.classList)) {
+        if (cls.startsWith('style-pick-')) {
+          removedPickClasses.push(cls);
+          element.classList.remove(cls);
+        }
+      }
+    }
+
     const className = element.className && typeof element.className === 'string'
       ? element.className.trim()
       : '';
     const id = element.id || '';
+    const inlineStyle = element.getAttribute('style') || '';
     const styles = extractStyles(element);
+    if (removedPickClasses.length > 0) {
+      for (const cls of removedPickClasses) {
+        element.classList.add(cls);
+      }
+    }
 
     let md = isParent ? `## 父元素\n` : `## 选中元素\n`;
     md += `- **Tag**: ${tagName}\n`;
@@ -169,6 +202,9 @@
     }
     if (className) {
       md += `- **ClassName**: ${className}\n`;
+    }
+    if (inlineStyle.trim()) {
+      md += `- **Style**: \`${inlineStyle.trim()}\`\n`;
     }
 
     md += '\n';
@@ -428,7 +464,7 @@
       clearSelection();
     });
 
-    return shadow;
+    return shadowRoot;
   }
 
   // Update overlay content
