@@ -8,6 +8,11 @@
   let selectedElement = null;
   let overlayContainer = null;
   let shadowRoot = null;
+  let vueBridgeInjected = false;
+  let vueRequestId = 0;
+  const vuePendingRequests = new Map();
+  let vueBridgeReady = null;
+  let vueBridgeReadyResolve = null;
 
   // CSS properties to extract, grouped by category
   const CSS_PROPERTIES = {
@@ -168,7 +173,7 @@
   }
 
   // Generate Markdown output for an element
-  function generateMarkdown(element, isParent = false) {
+  function generateMarkdown(element, isParent = false, vueInfo = null) {
     const tagName = element.tagName.toLowerCase();
     const xpath = getXPath(element);
     const removedPickClasses = [];
@@ -208,6 +213,12 @@
     }
 
     md += '\n';
+
+    if (vueInfo && (vueInfo.tag || vueInfo.parentTag)) {
+      md += '### Vuetag\n';
+      md += `**已选元素**: ${vueInfo.tag || 'N/A'}\n`;
+      md += `**父级组件**: ${vueInfo.parentTag || 'N/A'}\n\n`;
+    }
 
     for (const [category, props] of Object.entries(styles)) {
       md += `### ${category}\n`;
@@ -492,6 +503,7 @@
     return md
       .replace(/^## (.+)$/gm, '<h2>$1</h2>')
       .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+      .replace(/^\*\*(.+?)\*\*:\s*(.+)$/gm, '<p><strong>$1</strong>: $2</p>')
       .replace(/^- \*\*(.+?)\*\*: (.+)$/gm, '<ul><li><strong>$1</strong>: $2</li></ul>')
       .replace(/^- (.+)$/gm, '<ul><li>$1</li></ul>')
       .replace(/<\/ul>\n<ul>/g, '')
@@ -499,6 +511,68 @@
       .replace(/^---$/gm, '<hr>')
       .replace(/\n\n/g, '\n');
   }
+
+  function ensureVueBridgeInjected() {
+    if (vueBridgeInjected) return;
+    vueBridgeInjected = true;
+    vueBridgeReady = new Promise((resolve) => {
+      vueBridgeReadyResolve = resolve;
+    });
+
+    const script = document.createElement('script');
+    script.src = chrome.runtime.getURL('content-bridge.js');
+    script.onload = () => script.remove();
+    (document.head || document.documentElement).appendChild(script);
+  }
+
+  async function getVueInfo(element) {
+    if (!element) {
+      return Promise.resolve({ tag: '', parentTag: '' });
+    }
+
+    ensureVueBridgeInjected();
+    if (vueBridgeReady) {
+      await Promise.race([
+        vueBridgeReady,
+        new Promise((resolve) => setTimeout(resolve, 200))
+      ]);
+    }
+
+    const xpath = getXPath(element);
+    const requestId = ++vueRequestId;
+
+    return new Promise((resolve) => {
+      const timeoutId = setTimeout(() => {
+        vuePendingRequests.delete(requestId);
+        resolve({ tag: '', parentTag: '' });
+      }, 200);
+
+      vuePendingRequests.set(requestId, { resolve, timeoutId });
+      window.postMessage({ source: 'style-pick-vue-request', requestId, xpath }, '*');
+    });
+  }
+
+  window.addEventListener('message', (event) => {
+    const data = event && event.data;
+    if (data && data.source === 'style-pick-vue-ready') {
+      if (vueBridgeReadyResolve) {
+        vueBridgeReadyResolve();
+        vueBridgeReadyResolve = null;
+      }
+      return;
+    }
+    if (!data || data.source !== 'style-pick-vue-response') return;
+
+    const pending = vuePendingRequests.get(data.requestId);
+    if (!pending) return;
+
+    clearTimeout(pending.timeoutId);
+    vuePendingRequests.delete(data.requestId);
+    pending.resolve({
+      tag: data.tag || '',
+      parentTag: data.parentTag || ''
+    });
+  });
 
   // Remove overlay
   function removeOverlay() {
@@ -538,7 +612,7 @@
   }
 
   // Click handler for selection
-  function handleClick(e) {
+  async function handleClick(e) {
     if (!isActive) return;
 
     const target = e.target;
@@ -565,10 +639,12 @@
     selectedElement.classList.add('style-pick-selected');
 
     // Generate markdown
-    let markdown = generateMarkdown(selectedElement);
+    const parent = selectedElement.parentElement;
+    const selectedVueInfo = await getVueInfo(selectedElement);
+
+    let markdown = generateMarkdown(selectedElement, false, selectedVueInfo);
 
     // Add parent element info
-    const parent = selectedElement.parentElement;
     if (parent && parent !== document.body && parent !== document.documentElement) {
       markdown += '---\n\n';
       markdown += generateMarkdown(parent, true);
