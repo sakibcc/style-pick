@@ -25,11 +25,30 @@
       }
     }
 
-    const vue = el && el.__vue__;
-    const tag = vue && vue.$vnode && vue.$vnode.tag ? vue.$vnode.tag : '';
-    const parentTag = vue && vue.$parent && vue.$parent.$vnode && vue.$parent.$vnode.tag
-      ? vue.$parent.$vnode.tag
-      : '';
+    function getVue2Tag(vueInstance) {
+      if (!vueInstance || !vueInstance.$vnode) return '';
+      return vueInstance.$vnode.tag || '';
+    }
+
+    function getVue3Name(instance) {
+      if (!instance) return '';
+      const type = instance.type;
+      if (!type) return '';
+      if (typeof type === 'string') return type;
+      return type.name || type.__name || type.__file || '';
+    }
+
+    let tag = '';
+    let parentTag = '';
+    if (data.mode === 'vue3') {
+      const instance = el && el.__vueParentComponent;
+      tag = getVue3Name(instance);
+      parentTag = getVue3Name(instance && instance.parent);
+    } else {
+      const vue = el && el.__vue__;
+      tag = getVue2Tag(vue);
+      parentTag = getVue2Tag(vue && vue.$parent);
+    }
 
     window.postMessage({
       source: 'style-pick-vue-response',

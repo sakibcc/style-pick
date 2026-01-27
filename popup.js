@@ -2,8 +2,10 @@
 
 const toggleBtn = document.getElementById('toggleBtn');
 const statusEl = document.getElementById('status');
+const vueModeInputs = Array.from(document.querySelectorAll('input[name="vueMode"]'));
 
 let isActive = false;
+let vueMode = 'vue2';
 
 async function getCurrentTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -32,6 +34,37 @@ async function updateUI() {
   }
 }
 
+function setVueModeUI(mode) {
+  vueModeInputs.forEach((input) => {
+    input.checked = input.value === mode;
+  });
+}
+
+async function loadVueMode() {
+  const data = await chrome.storage.sync.get('vueMode');
+  vueMode = data.vueMode || 'vue2';
+  setVueModeUI(vueMode);
+}
+
+async function saveVueMode(mode) {
+  vueMode = mode;
+  await chrome.storage.sync.set({ vueMode });
+  const tab = await getCurrentTab();
+  try {
+    await chrome.tabs.sendMessage(tab.id, { action: 'setVueMode', vueMode });
+  } catch (e) {
+    // Ignore if content script is not available yet.
+  }
+}
+
+vueModeInputs.forEach((input) => {
+  input.addEventListener('change', (e) => {
+    if (e.target && e.target.checked) {
+      saveVueMode(e.target.value);
+    }
+  });
+});
+
 toggleBtn.addEventListener('click', async () => {
   const tab = await getCurrentTab();
 
@@ -46,3 +79,4 @@ toggleBtn.addEventListener('click', async () => {
 });
 
 updateUI();
+loadVueMode();

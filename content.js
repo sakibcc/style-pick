@@ -13,6 +13,7 @@
   const vuePendingRequests = new Map();
   let vueBridgeReady = null;
   let vueBridgeReadyResolve = null;
+  let vueMode = 'vue2';
 
   // CSS properties to extract, grouped by category
   const CSS_PROPERTIES = {
@@ -548,7 +549,12 @@
       }, 200);
 
       vuePendingRequests.set(requestId, { resolve, timeoutId });
-      window.postMessage({ source: 'style-pick-vue-request', requestId, xpath }, '*');
+      window.postMessage({
+        source: 'style-pick-vue-request',
+        requestId,
+        xpath,
+        mode: vueMode
+      }, '*');
     });
   }
 
@@ -693,9 +699,18 @@
         activate();
       }
       sendResponse({ isActive });
+    } else if (message.action === 'setVueMode') {
+      vueMode = message.vueMode === 'vue3' ? 'vue3' : 'vue2';
+      sendResponse({ vueMode });
     } else if (message.action === 'getStatus') {
       sendResponse({ isActive });
     }
     return true;
+  });
+
+  chrome.storage.sync.get('vueMode', (data) => {
+    if (data && data.vueMode) {
+      vueMode = data.vueMode === 'vue3' ? 'vue3' : 'vue2';
+    }
   });
 })();
