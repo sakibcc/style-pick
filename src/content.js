@@ -422,6 +422,49 @@
       .clear-btn:hover {
         background: #e8eaed;
       }
+      .download-wrap {
+        position: relative;
+        flex: 1;
+      }
+      .download-wrap .footer-btn {
+        width: 100%;
+      }
+      .download-btn {
+        background: #f1f3f4;
+        color: #202124;
+      }
+      .download-btn:hover {
+        background: #e8eaed;
+      }
+      .download-menu {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: calc(100% + 6px);
+        background: #fff;
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.12);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        z-index: 1;
+      }
+      .download-item {
+        padding: 8px 10px;
+        font-size: 12px;
+        color: #202124;
+        background: #fff;
+        border: none;
+        text-align: left;
+        cursor: pointer;
+      }
+      .download-item:hover {
+        background: #f1f3f4;
+      }
+      .hidden {
+        display: none;
+      }
     `;
 
     const overlay = document.createElement('div');
@@ -445,6 +488,13 @@
       </div>
       <div class="footer">
         <button class="footer-btn copy-btn">Copy Markdown</button>
+        <div class="download-wrap">
+          <button class="footer-btn download-btn">Download</button>
+          <div class="download-menu hidden">
+            <button class="download-item" data-file="workflow.md">workflow.md</button>
+            <button class="download-item" data-file="SKILL.md">SKILL.md</button>
+          </div>
+        </div>
         <button class="footer-btn clear-btn">Clear</button>
       </div>
     `;
@@ -488,6 +538,9 @@
 
     const copyBtnHeader = overlay.querySelector('.copy-btn-header');
     const copyBtnFooter = overlay.querySelector('.copy-btn');
+    const downloadBtn = overlay.querySelector('.download-btn');
+    const downloadMenu = overlay.querySelector('.download-menu');
+    const downloadItems = Array.from(overlay.querySelectorAll('.download-item'));
 
     const copyHandler = () => {
       const markdown = overlay.querySelector('.markdown').dataset.raw || '';
@@ -505,6 +558,56 @@
 
     copyBtnHeader.addEventListener('click', copyHandler);
     copyBtnFooter.addEventListener('click', copyHandler);
+
+    function setDownloadMenuOpen(isOpen) {
+      downloadMenu.classList.toggle('hidden', !isOpen);
+    }
+
+    async function downloadPromptFile(fileName) {
+      const fileMap = {
+        'workflow.md': 'src/prompt/workflow.md',
+        'SKILL.md': 'src/prompt/skill.md'
+      };
+      const filePath = fileMap[fileName];
+      if (!filePath) return;
+      try {
+        const response = await fetch(chrome.runtime.getURL(filePath));
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        link.click();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        // Ignore download failures silently.
+      }
+    }
+
+    downloadBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isHidden = downloadMenu.classList.contains('hidden');
+      setDownloadMenuOpen(isHidden);
+    });
+
+    downloadItems.forEach((item) => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const fileName = item.dataset.file;
+        if (fileName) {
+          downloadPromptFile(fileName);
+        }
+        setDownloadMenuOpen(false);
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (downloadMenu.classList.contains('hidden')) return;
+      const path = e.composedPath ? e.composedPath() : [];
+      if (!path.includes(downloadBtn) && !path.includes(downloadMenu)) {
+        setDownloadMenuOpen(false);
+      }
+    });
 
     const clearBtn = overlay.querySelector('.clear-btn');
     clearBtn.addEventListener('click', () => {

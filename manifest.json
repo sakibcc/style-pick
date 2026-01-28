@@ -27,7 +27,11 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["src/content-bridge.js"],
+      "resources": [
+        "src/content-bridge.js",
+        "src/prompt/workflow.md",
+        "src/prompt/skill.md"
+      ],
       "matches": ["<all_urls>"]
     }
   ]
