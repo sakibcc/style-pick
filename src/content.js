@@ -569,7 +569,7 @@
     });
 
     const script = document.createElement('script');
-    script.src = chrome.runtime.getURL('content-bridge.js');
+    script.src = chrome.runtime.getURL('src/content-bridge.js');
     script.onload = () => script.remove();
     (document.head || document.documentElement).appendChild(script);
   }
